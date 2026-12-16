@@ -59,3 +59,20 @@ def update_task(task_id: int, task: Task):
         status_code=404,
         detail="Task not found"
     )
+
+
+@app.delete("/tasks/{task_id}")
+def delete_task(task_id: int):
+
+    for item in tasks:
+
+        if item["id"] == task_id:
+
+            tasks.remove(item)
+
+            return {"message": "Task deleted successfully"}
+
+    raise HTTPException(
+        status_code=404,
+        detail="Task not found"
+    )
