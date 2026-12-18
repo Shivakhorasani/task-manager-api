@@ -1,16 +1,23 @@
-from fastapi import FastAPI, HTTPException
-from fastapi import FastAPI
-from pydantic import BaseModel
+
+from fastapi import FastAPI, HTTPException, Depends
+from pydantic import BaseModel, ConfigDict, Field
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from database import get_db
+from models import TaskRecord
 
 app = FastAPI(title="Task Manager API")
 
-tasks = []
-next_id = 1
-
 
 class Task(BaseModel):
-    title: str
+    title: str = Field(min_length=1, max_length=100)
     done: bool = False
+
+
+class TaskResponse(Task):
+    id: int
+    model_config = ConfigDict(from_attributes=True)
 
 
 @app.get("/")
@@ -23,56 +30,82 @@ def health_check():
     return {"status": "ok"}
 
 
-@app.get("/tasks")
-def get_tasks():
-    return tasks
+@app.get("/tasks", response_model=list[TaskResponse])
+def get_tasks(db: Session = Depends(get_db)):
+
+    return db.scalars(
+        select(TaskRecord).order_by(TaskRecord.id)
+    ).all()
 
 
-@app.post("/tasks", status_code=201)
-def create_task(task: Task):
-    global next_id
+@app.get("/tasks/{task_id}", response_model=TaskResponse)
+def get_task(task_id: int, db: Session = Depends(get_db)):
 
-    new_task = {
-        "id": next_id,
-        "title": task.title,
-        "done": task.done
-    }
+    task = db.get(TaskRecord, task_id)
 
-    tasks.append(new_task)
-    next_id += 1
+    if task is None:
+        raise HTTPException(
+            status_code=404,
+            detail="Task not found"
+        )
+
+    return task
+
+
+@app.post("/tasks", status_code=201, response_model=TaskResponse)
+def create_task(task: Task, db: Session = Depends(get_db)):
+
+    new_task = TaskRecord(
+        title=task.title,
+        done=task.done
+    )
+
+    db.add(new_task)
+    db.commit()
+    db.refresh(new_task)
 
     return new_task
 
-@app.put("/tasks/{task_id}")
-def update_task(task_id: int, task: Task):
 
-    for item in tasks:
+@app.put("/tasks/{task_id}", response_model=TaskResponse)
+def update_task(
+    task_id: int,
+    task: Task,
+    db: Session = Depends(get_db)
+):
 
-        if item["id"] == task_id:
+    item = db.get(TaskRecord, task_id)
 
-            item["title"] = task.title
-            item["done"] = task.done
+    if item is None:
+        raise HTTPException(
+            status_code=404,
+            detail="Task not found"
+        )
 
-            return item
+    item.title = task.title
+    item.done = task.done
 
-    raise HTTPException(
-        status_code=404,
-        detail="Task not found"
-    )
+    db.commit()
+    db.refresh(item)
+
+    return item
 
 
 @app.delete("/tasks/{task_id}")
-def delete_task(task_id: int):
+def delete_task(
+    task_id: int,
+    db: Session = Depends(get_db)
+):
 
-    for item in tasks:
+    item = db.get(TaskRecord, task_id)
 
-        if item["id"] == task_id:
+    if item is None:
+        raise HTTPException(
+            status_code=404,
+            detail="Task not found"
+        )
 
-            tasks.remove(item)
+    db.delete(item)
+    db.commit()
 
-            return {"message": "Task deleted successfully"}
-
-    raise HTTPException(
-        status_code=404,
-        detail="Task not found"
-    )
+    return {"message": "Task deleted successfully"}
