@@ -1,4 +1,4 @@
-from sqlalchemy import String, Boolean, ForeignKey
+from sqlalchemy import String, Boolean, ForeignKey, LargeBinary
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
 
@@ -37,4 +37,23 @@ class User(Base):
 
     hashed_password: Mapped[str] = mapped_column(
         String(255), nullable=False
+    )
+
+
+class TaskAttachment(Base):
+    __tablename__ = "attachments"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+
+    task_id: Mapped[int] = mapped_column(
+        ForeignKey("tasks.id", ondelete="CASCADE"),
+        index=True
+    )
+
+    filename: Mapped[str] = mapped_column(String(200))
+
+    size: Mapped[int]
+
+    data: Mapped[bytes] = mapped_column(
+        LargeBinary, deferred=True
     )
